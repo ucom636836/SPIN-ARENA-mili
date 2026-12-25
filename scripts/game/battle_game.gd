@@ -1667,6 +1667,7 @@ func _end_battle() -> void:
     result_panel.visible = true
     _place_result_panel.call_deferred()   # after the labels resize
     _celebrate()
+    print("step ", "native" if player.pair.native_step else "reference")
     print("battle seed=%d player=(%.0f deg, %.2f m/s, %.0f rpm) cpu=(%.0f deg, %.2f m/s, %.0f rpm) hits=%d -> %s" % [
         seed_value, aim_deg, player_speed, spin_rpm, cpu_aim_deg, cpu_speed,
         cpu_rpm, hits, judge.summary()])

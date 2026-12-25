@@ -38,6 +38,12 @@ var friction: float = 0.0
 var bounce: float = 0.0
 var _native: Object
 var _frame: int = -1
+# The whole step of both tops in one native call (SpinNative.step_pair), for
+# games; `native_step=off` keeps the reference. Decided at the first step
+# after a launch.
+var native_step: bool = false
+var step_flags: int = 0        # per top, two bits: touches the other, body on the floor
+var _step_checked: bool = false
 
 
 func _init(top_a: DiagnosticTop, top_b: DiagnosticTop, mu: float, e: float) -> void:
@@ -75,6 +81,98 @@ func run_pair(me: DiagnosticTop, state: PhysicsDirectBodyState3D) -> void:
     else:
         _solve(other_state, state)
     other.finish_step(other_state)
+
+func launched() -> void:
+    native_step = false
+    _step_checked = false
+    step_flags = 0
+
+
+# Runs both tops' step natively; false if the reference has to.
+func run_native(me: DiagnosticTop, state: PhysicsDirectBodyState3D) -> bool:
+    if not _step_checked:
+        if not (a.active and b.active):
+            return false
+        _step_checked = true
+        native_step = _start_native()
+    if not native_step:
+        return false
+    if not (a.active and b.active):
+        _stop_native()
+        return false
+    var other_state := PhysicsServer3D.body_get_direct_state((b if me == a else a).get_rid())
+    if other_state == null:
+        _stop_native()
+        return false
+    _frame = Engine.get_physics_frames()
+    var h: float = 1.0 / Engine.physics_ticks_per_second
+    step_flags = _native.step_pair(state, other_state, h) if me == a else _native.step_pair(other_state, state, h)
+    a._momentum = _native.step_momentum(0)
+    a._true_omega = _native.step_omega(0)
+    b._momentum = _native.step_momentum(1)
+    b._true_omega = _native.step_omega(1)
+    return true
+
+
+func _start_native() -> bool:
+    if (_native == null or not _native.has_method("step_pair")
+            or OS.get_cmdline_user_args().has("native_step=off")):
+        return false
+    for top: DiagnosticTop in [a, b]:
+        if top.collector != null or top.arena == null or not top._use_gyroscopic():
+            return false
+    if (a.arena.radius != b.arena.radius or a.arena.fillet != b.arena.fillet
+            or a.arena.dish_radius != b.arena.dish_radius):
+        return false
+    _native.set_arena(a.arena.radius, a.arena.fillet, a.arena.dish_radius)
+    _native.step_setup({
+        "mass": DiagnosticTop.MASS, "radius": DiagnosticTop.RADIUS,
+        "height": DiagnosticTop.HEIGHT, "body_y": DiagnosticTop.BODY_Y,
+        "tip_radius": DiagnosticTop.TIP_RADIUS, "shaft_radius": DiagnosticTop.SHAFT_RADIUS,
+        "weight_radius": DiagnosticTop.WEIGHT_RADIUS, "weight_height": DiagnosticTop.WEIGHT_HEIGHT,
+        "gap": DiagnosticTop.CONTACT_GAP, "threshold": DiagnosticTop.EDGE_BOUNCE_THRESHOLD,
+        "slop": DiagnosticTop.ARENA_SLOP, "edge_margin": DiagnosticTop.EDGE_CULL_MARGIN,
+        "edge_iterations": DiagnosticTop.EDGE_ITERATIONS, "pair_margin": CULL_MARGIN,
+        "pair_iterations": ITERATIONS, "pair_friction": friction, "pair_bounce": bounce,
+    })
+    for i in 2:
+        var top: DiagnosticTop = a if i == 0 else b
+        _native.step_top(i, {
+            "inertia": top.inertia, "offset": top.center_of_mass, "gravity": top._gravity_vector(),
+            "inertia_valid": top.inertia_valid, "weight": top.mass_model == "parts",
+            "weight_y": top.weight_y, "air_drag": top.air_drag_coefficient,
+            "residual_torque": top.residual_contact_torque_nm, "touch": top.touch_tolerance,
+            "mu": top.edge_friction, "bounce": top.edge_bounce,
+            "floor_mu": top.arena_floor_friction, "floor_bounce": top.arena_floor_bounce,
+            "momentum": top._momentum, "true_omega": top._true_omega,
+            "given_omega": top._given_omega, "lin_fix": top._lin_fix, "prev_basis": top._prev_basis,
+        })
+    return true
+
+
+# One top was stopped: hand the other back to the reference.
+func _stop_native() -> void:
+    native_step = false
+    for i in 2:
+        var top: DiagnosticTop = a if i == 0 else b
+        var last: Dictionary = _native.step_state(i)
+        top._given_omega = last.given_omega
+        top._lin_fix = last.lin_fix
+        top._prev_basis = last.prev_basis
+
+
+# Bit 0: touches the other top, bit 1: its body touches the floor.
+func flags_of(top: DiagnosticTop) -> int:
+    return step_flags if top == a else step_flags >> 2
+
+
+func overlaps_of(top: DiagnosticTop) -> Vector2:
+    return _native.step_overlaps(0 if top == a else 1)
+
+
+func impulse_of(top: DiagnosticTop) -> Dictionary:
+    return _native.step_impulse(0 if top == a else 1)
+
 
 func _snapshot(top: DiagnosticTop, state: PhysicsDirectBodyState3D) -> Dictionary:
     var xf := state.transform

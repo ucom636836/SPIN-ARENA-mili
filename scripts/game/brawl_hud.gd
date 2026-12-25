@@ -3,6 +3,10 @@ extends Control
 # M9.0: the brawl's battle display, drawn at viewport resolution. Armour in
 # segments with the spin gauge below, the clock between them, the action
 # buttons at the bottom and damage numbers over the tops.
+#
+# Every polygon, arc or circle drawn on its own gets new GPU buffers each
+# frame, about 150 here; browsers spent 30 ms a frame on them. So the shapes
+# are collected into one triangle list, drawn first; pictures and text follow.
 
 const Workshop := preload("res://scripts/game/workshop.gd")
 const TEAM := [Color("42edff"), Color("ff765a")]
@@ -17,6 +21,10 @@ var pictures: Array[Texture2D] = []
 var names := ["", ""]
 var ghost := [1.0, 1.0]       # the bar's slower, pale trail
 var font: Font
+var _points := PackedVector2Array()
+var _colors := PackedColorArray()
+var _indices := PackedInt32Array()
+var _later: Array[Callable] = []   # what goes over the shapes
 
 
 func setup(owner_game) -> void:
@@ -44,7 +52,10 @@ func scale_now() -> float:
 
 
 func _text(at: Vector2, text: String, points: float, tint: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := 4) -> void:
-    var px := maxi(8, roundi(points))
+    _later.append(_write.bind(at, text, maxi(8, roundi(points)), tint, align, width, outline))
+
+
+func _write(at: Vector2, text: String, px: int, tint: Color, align: int, width: float, outline: int) -> void:
     if outline > 0:
         draw_string_outline(font, at, text, align, width, px, outline, Color(0.02, 0.04, 0.09, tint.a))
     draw_string(font, at, text, align, width, px, tint)
@@ -65,6 +76,71 @@ func _draw() -> void:
             _buttons(0, Vector2(size.x - 26, size.y - 22 * k), k, true)
             _text(Vector2(24 * k, size.y - 24 * k), "WASD 移動　Esc 選單", 15 * k, Color(INK, 0.7))
     _numbers(k)
+    if not _indices.is_empty():
+        RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors)
+    for call in _later:
+        call.call()
+    _points.clear()
+    _colors.clear()
+    _indices.clear()
+    _later.clear()
+
+
+# ---- shapes ----
+
+func _convex(points: PackedVector2Array, tint: Color) -> void:
+    var base := _points.size()
+    _points.append_array(points)
+    for j in points.size():
+        _colors.append(tint)
+    for j in range(2, points.size()):
+        _indices.append_array([base, base + j - 1, base + j])
+
+
+# A line through the points with soft edges, `wide` pixels across.
+func _stroke(points: PackedVector2Array, tint: Color, wide: float) -> void:
+    var count := points.size()
+    var loop := points[0].distance_to(points[count - 1]) < 0.01
+    var base := _points.size()
+    var clear := Color(tint, 0.0)
+    var solid := maxf(0.0, wide * 0.5 - 0.5)
+    for j in count:
+        var before := points[j] - points[j - 1] if j > 0 else (points[0] - points[count - 2] if loop else points[1] - points[0])
+        var after := points[j + 1] - points[j] if j < count - 1 else (points[1] - points[0] if loop else before)
+        var side := before.normalized().orthogonal()
+        var mitre := (side + after.normalized().orthogonal()).normalized()
+        mitre /= maxf(0.5, mitre.dot(side))
+        for offset in [solid + 1.0, solid, -solid, -solid - 1.0]:
+            _points.append(points[j] + mitre * offset)
+        _colors.append_array([clear, tint, tint, clear])
+        if j > 0:
+            var a := base + j * 4 - 4
+            for q in 3:
+                _indices.append_array([a + q, a + q + 1, a + q + 4, a + q + 1, a + q + 5, a + q + 4])
+
+
+func _line(from: Vector2, to: Vector2, tint: Color, wide: float) -> void:
+    _stroke(PackedVector2Array([from, to]), tint, wide)
+
+
+func _arc(c: Vector2, r: float, from: float, to: float, steps: int, tint: Color, wide: float) -> void:
+    if to - from < 0.001:
+        return
+    var points := PackedVector2Array()
+    for j in steps:
+        points.append(c + Vector2.from_angle(lerpf(from, to, float(j) / (steps - 1))) * r)
+    _stroke(points, tint, wide)
+
+
+func _circle(c: Vector2, r: float, tint: Color) -> void:
+    var points := PackedVector2Array()
+    for j in 32:
+        points.append(c + Vector2.from_angle(TAU * j / 32) * r)
+    _convex(points, tint)
+
+
+func _box(box: Rect2, tint: Color) -> void:
+    _convex(PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]), tint)
 
 
 # x runs inwards from this side's edge of the screen.
@@ -81,18 +157,18 @@ func _shape(i: int, points: Array, k: float) -> PackedVector2Array:
 
 func _slab(i: int, x0: float, x1: float, y0: float, y1: float, slant: float, tint: Color, k: float) -> void:
     if x1 - x0 > 0.2:
-        draw_colored_polygon(_shape(i, [Vector2(x0, y0), Vector2(x1, y0), Vector2(x1 - slant, y1), Vector2(x0 - slant, y1)], k), tint)
+        _convex(_shape(i, [Vector2(x0, y0), Vector2(x1, y0), Vector2(x1 - slant, y1), Vector2(x0 - slant, y1)], k), tint)
 
 
 func _side(i: int, k: float) -> void:
     var s = brawl.sides[i]
     var team: Color = TEAM[i]
-    draw_colored_polygon(_shape(i, [Vector2(20, 14), Vector2(512, 14), Vector2(486, 82), Vector2(20, 82)], k), DARK)
-    draw_line(_point(i, 20, 82, k), _point(i, 486, 82, k), team, 3 * k)
+    _convex(_shape(i, [Vector2(20, 14), Vector2(512, 14), Vector2(486, 82), Vector2(20, 82)], k), DARK)
+    _line(_point(i, 20, 82, k), _point(i, 486, 82, k), team, 3 * k)
     var frame := Rect2(_point(i, 28 if i == 0 else 88, 18, k), Vector2.ONE * 60 * k)
-    draw_rect(frame, Color(team, 0.16))
-    draw_texture_rect(pictures[i], frame, false)
-    draw_rect(frame, team, false, 2 * k)
+    _box(frame, Color(team, 0.16))
+    _later.append(draw_texture_rect.bind(pictures[i], frame, false))
+    _later.append(draw_rect.bind(frame, team, false, 2 * k))
     var share: float = s.hp / s.max_hp
     var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
     var left := _point(i, 98 if i == 0 else 488, 32, k)
@@ -120,10 +196,10 @@ func _clock(k: float) -> void:
     var shape := PackedVector2Array()
     for j in 7:
         shape.append(c + Vector2.from_angle(TAU * j / 6 + PI / 6) * 40 * k)
-    draw_colored_polygon(shape.slice(0, 6), DARK)
+    _convex(shape.slice(0, 6), DARK)
     var left := maxi(0, ceili(brawl.TIME_LIMIT - brawl.time))
     var tint := Color("55ece5") if left > 10 else Color("ff6b5e")
-    draw_polyline(shape, tint, 3 * k, true)
+    _stroke(shape, tint, 3 * k)
     _text(c + Vector2(-40, 11) * k, str(left), 31 * k, INK, HORIZONTAL_ALIGNMENT_CENTER, 80 * k)
 
 
@@ -151,12 +227,12 @@ func _button(c: Vector2, r: float, item: Array, k: float) -> void:
     var tint := Color(item[4])
     var wait: float = item[2]
     var is_ready := wait <= 0.0001
-    draw_circle(c, r, DARK)
+    _circle(c, r, DARK)
     if is_ready:
-        draw_circle(c, r - 3 * k, Color(tint, 0.22))
+        _circle(c, r - 3 * k, Color(tint, 0.22))
     _icon(c, r * 0.55, item[5], tint if is_ready else Color(tint, 0.3))
-    draw_arc(c, r, 0, TAU, 40, Color(tint, 0.3), 3 * k, true)
-    draw_arc(c, r, -PI / 2, -PI / 2 + TAU * clampf(1.0 - wait / item[3], 0.0, 1.0), 40, tint, 3.5 * k, true)
+    _arc(c, r, 0, TAU, 40, Color(tint, 0.3), 3 * k)
+    _arc(c, r, -PI / 2, -PI / 2 + TAU * clampf(1.0 - wait / item[3], 0.0, 1.0), 40, tint, 3.5 * k)
     if not is_ready and item[5] not in ["mend", "ultimate"] and item[3] > 1.0:
         _text(c + Vector2(-r, 7 * k), "%.1f" % wait, 19 * k, INK, HORIZONTAL_ALIGNMENT_CENTER, r * 2)
     elif not is_ready and item[5] == "ultimate":
@@ -164,7 +240,7 @@ func _button(c: Vector2, r: float, item: Array, k: float) -> void:
     _text(c + Vector2(-46 * k, r + 15 * k), item[0], 13 * k, INK if is_ready else Color(INK, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 92 * k)
     var wide := font.get_string_size(item[1], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, roundi(12 * k))).x + 9 * k
     var cap := Rect2(c + Vector2(r * 0.72 - wide * 0.5, -r - 5 * k), Vector2(wide, 17 * k))
-    draw_rect(cap, Color("e9f2fb"))
+    _box(cap, Color("e9f2fb"))
     _text(cap.position + Vector2(0, 13 * k), item[1], 12 * k, Color("0a1730"), HORIZONTAL_ALIGNMENT_CENTER, wide, 0)
 
 
@@ -172,33 +248,33 @@ func _icon(c: Vector2, r: float, kind: String, tint: Color) -> void:
     var w := maxf(1.5, r * 0.17)
     match kind:
         "bolt":
-            draw_line(c + Vector2(-r, r) * 0.8, c + Vector2(r, -r) * 0.3, tint, w, true)
-            draw_circle(c + Vector2(r, -r) * 0.45, r * 0.36, tint)
+            _line(c + Vector2(-r, r) * 0.8, c + Vector2(r, -r) * 0.3, tint, w)
+            _circle(c + Vector2(r, -r) * 0.45, r * 0.36, tint)
         "pull":
             for j in 3:
-                draw_arc(c, r * (0.35 + 0.3 * j), j * 1.6, j * 1.6 + 4.2, 20, tint, w, true)
+                _arc(c, r * (0.35 + 0.3 * j), j * 1.6, j * 1.6 + 4.2, 20, tint, w)
         "zone":
-            draw_circle(c, r * 0.4, Color(tint, tint.a * 0.6))
-            draw_arc(c, r * 0.95, 0, TAU, 28, tint, w, true)
+            _circle(c, r * 0.4, Color(tint, tint.a * 0.6))
+            _arc(c, r * 0.95, 0, TAU, 28, tint, w)
         "blast", "ultimate":
             for j in 8:
                 var d := Vector2.from_angle(TAU * j / 8)
-                draw_line(c + d * r * 0.42, c + d * r * (1.05 if j % 2 == 0 else 0.75), tint, w, true)
-            draw_circle(c, r * 0.28, tint)
+                _line(c + d * r * 0.42, c + d * r * (1.05 if j % 2 == 0 else 0.75), tint, w)
+            _circle(c, r * 0.28, tint)
         "shield":
-            draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, -r * 0.6), c + Vector2(r * 0.65, r * 0.35),
+            _convex(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, -r * 0.6), c + Vector2(r * 0.65, r * 0.35),
                 c + Vector2(0, r), c + Vector2(-r * 0.65, r * 0.35), c + Vector2(-r * 0.8, -r * 0.6)]), tint)
         "charge", "dash":
             for j in 2:
                 var x := (j - 0.7) * r * 0.75
-                draw_polyline(PackedVector2Array([c + Vector2(x - r * 0.3, -r * 0.7), c + Vector2(x + r * 0.45, 0), c + Vector2(x - r * 0.3, r * 0.7)]), tint, w * 1.3, true)
+                _stroke(PackedVector2Array([c + Vector2(x - r * 0.3, -r * 0.7), c + Vector2(x + r * 0.45, 0), c + Vector2(x - r * 0.3, r * 0.7)]), tint, w * 1.3)
         "mend":
-            draw_line(c + Vector2(-r, 0) * 0.8, c + Vector2(r, 0) * 0.8, tint, w * 2.2)
-            draw_line(c + Vector2(0, -r) * 0.8, c + Vector2(0, r) * 0.8, tint, w * 2.2)
+            _line(c + Vector2(-r, 0) * 0.8, c + Vector2(r, 0) * 0.8, tint, w * 2.2)
+            _line(c + Vector2(0, -r) * 0.8, c + Vector2(0, r) * 0.8, tint, w * 2.2)
         "spin":
-            draw_arc(c, r * 0.75, 0.5, TAU - 0.5, 24, tint, w * 1.2, true)
+            _arc(c, r * 0.75, 0.5, TAU - 0.5, 24, tint, w * 1.2)
             var tip := c + Vector2.from_angle(0.5) * r * 0.75
-            draw_colored_polygon(PackedVector2Array([tip + Vector2(-r * 0.4, 0), tip + Vector2(r * 0.35, r * 0.1), tip + Vector2(r * 0.05, -r * 0.55)]), tint)
+            _convex(PackedVector2Array([tip + Vector2(-r * 0.4, 0), tip + Vector2(r * 0.35, r * 0.1), tip + Vector2(r * 0.05, -r * 0.55)]), tint)
 
 
 func _numbers(k: float) -> void:

@@ -22,6 +22,6 @@
 
 ## 與 Windows 版的差異
 
-- 碰撞計算的 C++ 模組編譯成 WebAssembly。浮點函式庫不同，同一種子的對戰過程可能與 Windows 版略有差異。
+- 陀螺每一步的運算（受力、碰撞）整段在 C++ 模組裡執行，編譯成 WebAssembly。網址加上 `?native_step=off` 可改回原本的 GDScript 流程做比對。浮點函式庫不同，同一種子的對戰過程可能與 Windows 版略有差異。
 - 內附 Noto Sans TC 字型子集（SIL OFL 1.1，見 `art/font/OFL.txt`）。
 - 音樂改用預先產生的檔案，並移除「離開遊戲」按鈕。

@@ -283,6 +283,8 @@ func current_tilt_deg() -> float:
 
 
 func body_on_floor() -> bool:
+    if pair != null and pair.native_step:
+        return pair.flags_of(self) & 2 != 0
     for c in _edge_contacts:
         if c.part == "body" and c.other == "floor":
             return true
@@ -291,6 +293,8 @@ func body_on_floor() -> bool:
 
 # Contacts from TopContact name the other top; arena ones say floor/edge.
 func touching_other_top() -> bool:
+    if pair != null and pair.native_step:
+        return pair.flags_of(self) & 1 != 0
     for c in _edge_contacts:
         if c.other != "floor" and c.other != "edge":
             return true
@@ -301,6 +305,8 @@ func touching_other_top() -> bool:
 # 0 if none), x with the arena and y with the other top; the same
 # -separation the collector records as top-top penetration.
 func last_overlaps() -> Vector2:
+    if pair != null and pair.native_step:
+        return pair.overlaps_of(self)
     var out := Vector2.ZERO
     for c in _edge_contacts:
         var o: float = maxf(0.0, -float(c.separation))
@@ -315,6 +321,8 @@ func last_overlaps() -> Vector2:
 # display: impulse on this top summed (N s) and the mean contact point;
 # empty if none. Read only.
 func other_top_impulse() -> Dictionary:
+    if pair != null and pair.native_step:
+        return pair.impulse_of(self) if pair.flags_of(self) & 1 else {}
     var j := Vector3.ZERO
     var p := Vector3.ZERO
     var n: int = 0
@@ -352,6 +360,8 @@ func launch(xform: Transform3D, initial_angular: Vector3,
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
     if _pending_launch:
         _pending_launch = false
+        if pair != null:
+            pair.launched()
         state.transform = _launch_transform
         state.linear_velocity = _launch_linear
         var rot0: Basis = _launch_transform.basis.orthonormalized()
@@ -378,7 +388,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
     if not active:
         return
     # With two tops, the first callback of a step runs both (TopContact).
-    if pair != null and pair.handled_this_frame(self):
+    if pair != null and (pair.handled_this_frame(self) or pair.run_native(self, state)):
         return
     prepare_step(state)
     if pair != null:

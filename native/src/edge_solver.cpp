@@ -1,4 +1,4 @@
-#include "contact_motion.h"
+#include "contacts.h"
 #include "spin_native.h"
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/basis.hpp>
@@ -6,14 +6,12 @@
 #include <cmath>
 #include <vector>
 
-using namespace godot;
+namespace spin {
 
 namespace {
-using spin::Motion;
 struct Row {
 	int index;
-	String part;
-	spin::Hit hit;
+	Hit hit;
 	Vector3 r, velocity;
 	double target, kn, mu;
 	double jn = 0;
@@ -21,38 +19,39 @@ struct Row {
 };
 } // namespace
 
-Dictionary SpinNative::solve_edge(const Dictionary &in) const {
-	const double h = in["h"], mass = in["mass"], gap = in["gap"];
-	const bool gyro = in["gyro"], round_arena = in["arena"];
-	const Vector3 gravity = in["gravity"], offset = in["offset"], l = in["l"];
-	const Motion motion{in["inertia"], h};
-	Basis rot = in["rot"];
-	Vector3 axis = rot.get_column(1), origin = in["origin"];
-	Vector3 com = origin + rot.xform(offset), v = in["v"], dl;
-	Vector3 w = gyro ? motion.omega(rot, l) : Vector3(in["w"]);
-	const Array parts = in["parts"];
-	auto deepest = [&](const Array &part, Vector3 center) {
-		return round_arena ? arena.deepest(center, axis, part[2], part[3], part[4])
-						   : edge.deepest(center, axis, part[2], part[3], part[4]);
+void solve_edge(const Arena &arena, const Edge &edge, const EdgeInput &in, EdgeResult &out) {
+	const double h = in.h, mass = in.mass, gap = in.gap;
+	const bool gyro = in.gyro, round_arena = in.round_arena;
+	const Vector3 gravity = in.gravity, offset = in.offset, l = in.l;
+	const Motion motion{in.inertia, h};
+	Basis rot = in.rot;
+	Vector3 axis = rot.get_column(1), origin = in.origin;
+	Vector3 com = origin + rot.xform(offset), v = in.v, dl;
+	Vector3 w = gyro ? motion.omega(rot, l) : in.w;
+	const std::vector<EdgePart> &parts = in.parts;
+	auto deepest = [&](const EdgePart &part, Vector3 center) {
+		return round_arena ? arena.deepest(center, axis, part.radius, part.half, part.sphere)
+						   : edge.deepest(center, axis, part.radius, part.half, part.sphere);
 	};
+	out.valid = false;
+	out.contacts.clear();
 
 	// Cull only at the start. Keep the same parts when advancing to impact.
 	double tau = -1;
 	std::vector<Row> rows;
 	rows.reserve(parts.size());
-	for (int i = 0; i < parts.size(); ++i) {
-		Array part = parts[i];
-		Vector3 center = part[1];
-		if (round_arena && !bool(part[4])) {
-			double radius = part[2], hh = part[3];
+	for (int i = 0; i < int(parts.size()); ++i) {
+		const EdgePart &part = parts[i];
+		Vector3 center = part.center;
+		if (round_arena && !part.sphere) {
+			double radius = part.radius, hh = part.half;
 			double bound = std::sqrt(radius * radius + hh * hh);
 			Vector3 perp = w - axis * w.dot(axis);
 			double speed = v.length() + perp.length() * ((center - com).length() + bound);
 			double reach = speed * h + gravity.length() * h * h;
-			if (arena.cylinder_gap_bound(center, axis, radius, hh) > 2 * reach + double(in["margin"])) continue;
+			if (arena.cylinder_gap_bound(center, axis, radius, hh) > 2 * reach + in.margin) continue;
 		}
 		Row row{};
-		row.part = part[0];
 		row.hit = deepest(part, center);
 		if (gyro && row.hit.valid && -row.hit.depth > gap) {
 			double vn = (v + w.cross(row.hit.point - com)).dot(row.hit.normal);
@@ -71,17 +70,17 @@ Dictionary SpinNative::solve_edge(const Dictionary &in) const {
 		origin = com - rot.xform(offset);
 		w = motion.omega(rot, l);
 		for (Row &c : rows) {
-			Array part = parts[c.index];
-			c.hit = deepest(part, origin + axis * real_t(double(part[5])));
+			const EdgePart &part = parts[c.index];
+			c.hit = deepest(part, origin + axis * real_t(part.height));
 		}
 	}
 	const Basis inv = motion.inverse(rot);
-	const double threshold = in["threshold"];
+	const double threshold = in.threshold;
 	for (Row &c : rows) {
 		if (!c.hit.valid) continue;
-		bool floor = c.hit.piece == spin::PIECE_FLOOR;
-		c.mu = in[floor ? "floor_mu" : "mu"];
-		double bounce = in[floor ? "floor_bounce" : "bounce"];
+		bool floor = c.hit.piece == PIECE_FLOOR;
+		c.mu = floor ? in.floor_mu : in.mu;
+		double bounce = floor ? in.floor_bounce : in.bounce;
 		Vector3 n = c.hit.normal;
 		c.r = c.hit.point - com;
 		c.velocity = v + w.cross(c.r);
@@ -102,7 +101,7 @@ Dictionary SpinNative::solve_edge(const Dictionary &in) const {
 		dl += r.cross(j);
 		w = gyro ? motion.omega(rot, l + dl) : w + inv.xform(r.cross(j));
 	};
-	const int iterations = in["iterations"];
+	const int iterations = in.iterations;
 	for (int i = 0; i < iterations; ++i) {
 		bool changed = false;
 		for (Row &c : rows) {
@@ -133,10 +132,9 @@ Dictionary SpinNative::solve_edge(const Dictionary &in) const {
 		if (!changed) break;
 	}
 
-	Dictionary result;
 	Vector3 shift;
 	bool impact = false, valid = false;
-	double slop = in["slop"];
+	double slop = in.slop;
 	for (const Row &c : rows) {
 		if (!c.hit.valid) continue;
 		valid = true;
@@ -144,32 +142,77 @@ Dictionary SpinNative::solve_edge(const Dictionary &in) const {
 		double depth = c.hit.depth - shift.dot(c.hit.normal);
 		if (depth > slop) shift += c.hit.normal * real_t(depth - slop);
 	}
-	if (!valid) return result;
-	Array contacts;
+	if (!valid) return;
 	double max_depth = -INFINITY;
 	for (const Row &c : rows) {
 		if (!c.hit.valid) continue;
 		Vector3 n = c.hit.normal;
 		double depth = c.hit.depth - shift.dot(n);
 		max_depth = std::fmax(max_depth, depth);
-		if (-c.hit.depth > double(in["touch"]) && c.jn <= 0) continue;
+		if (-c.hit.depth > in.touch && c.jn <= 0) continue;
+		Contact contact;
+		contact.part = parts[c.index].name;
+		contact.other = c.hit.piece == PIECE_FLOOR ? OTHER_FLOOR : OTHER_EDGE;
+		contact.position = c.hit.point + shift;
+		contact.collider_position = c.hit.point + shift + n * real_t(depth);
+		contact.normal = n;
+		contact.velocity = c.velocity;
+		contact.separation = -c.hit.depth;
+		contact.impulse = n * real_t(c.jn) + c.jt;
+		out.contacts.push_back(contact);
+	}
+	out.valid = true;
+	out.v = v;
+	out.dl = dl;
+	out.w = w;
+	out.tau = impact ? tau : -1.0;
+	out.shift = shift;
+	out.depth = max_depth;
+}
+
+} // namespace spin
+
+using namespace godot;
+
+Dictionary SpinNative::solve_edge(const Dictionary &in) const {
+	spin::EdgeInput e;
+	e.h = in["h"], e.mass = in["mass"], e.gap = in["gap"], e.margin = in["margin"];
+	e.threshold = in["threshold"], e.slop = in["slop"], e.touch = in["touch"];
+	e.mu = in["mu"], e.bounce = in["bounce"];
+	e.floor_mu = in["floor_mu"], e.floor_bounce = in["floor_bounce"];
+	e.iterations = in["iterations"];
+	e.gyro = in["gyro"], e.round_arena = in["arena"];
+	e.gravity = in["gravity"], e.offset = in["offset"], e.inertia = in["inertia"];
+	e.origin = in["origin"], e.l = in["l"], e.w = in["w"], e.v = in["v"];
+	e.rot = in["rot"];
+	const Array parts = in["parts"];
+	for (int i = 0; i < parts.size(); ++i) {
+		const Array p = parts[i];
+		e.parts.push_back({i, p[1], p[2], p[3], p[4], p[5]});
+	}
+	spin::EdgeResult out;
+	spin::solve_edge(arena, edge, e, out);
+	Dictionary result;
+	if (!out.valid) return result;
+	Array contacts;
+	for (const spin::Contact &c : out.contacts) {
 		Dictionary contact;
-		contact["part"] = c.part;
-		contact["other"] = String(c.hit.piece == spin::PIECE_FLOOR ? "floor" : "edge");
-		contact["position"] = c.hit.point + shift;
-		contact["collider_position"] = c.hit.point + shift + n * real_t(depth);
-		contact["normal"] = n;
+		contact["part"] = Array(parts[c.part])[0];
+		contact["other"] = String(c.other == spin::OTHER_FLOOR ? "floor" : "edge");
+		contact["position"] = c.position;
+		contact["collider_position"] = c.collider_position;
+		contact["normal"] = c.normal;
 		contact["velocity"] = c.velocity;
-		contact["separation"] = -c.hit.depth;
-		contact["impulse"] = n * real_t(c.jn) + c.jt;
+		contact["separation"] = c.separation;
+		contact["impulse"] = c.impulse;
 		contacts.append(contact);
 	}
-	result["v"] = v;
-	result["dl"] = dl;
-	result["w"] = w;
-	result["tau"] = impact ? tau : -1.0;
-	result["shift"] = shift;
-	result["depth"] = max_depth;
+	result["v"] = out.v;
+	result["dl"] = out.dl;
+	result["w"] = out.w;
+	result["tau"] = out.tau;
+	result["shift"] = out.shift;
+	result["depth"] = out.depth;
 	result["contacts"] = contacts;
 	return result;
 }

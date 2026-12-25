@@ -25,6 +25,14 @@ void SpinNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("version"), &SpinNative::version);
 	ClassDB::bind_method(D_METHOD("solve_edge", "input"), &SpinNative::solve_edge);
 	ClassDB::bind_method(D_METHOD("solve_pair", "a", "b", "settings"), &SpinNative::solve_pair);
+	ClassDB::bind_method(D_METHOD("step_setup", "settings"), &SpinNative::step_setup);
+	ClassDB::bind_method(D_METHOD("step_top", "i", "top"), &SpinNative::step_top);
+	ClassDB::bind_method(D_METHOD("step_pair", "a", "b", "h"), &SpinNative::step_pair);
+	ClassDB::bind_method(D_METHOD("step_state", "i"), &SpinNative::step_state);
+	ClassDB::bind_method(D_METHOD("step_momentum", "i"), &SpinNative::step_momentum);
+	ClassDB::bind_method(D_METHOD("step_omega", "i"), &SpinNative::step_omega);
+	ClassDB::bind_method(D_METHOD("step_overlaps", "i"), &SpinNative::step_overlaps);
+	ClassDB::bind_method(D_METHOD("step_impulse", "i"), &SpinNative::step_impulse);
 	ClassDB::bind_method(D_METHOD("closest_pair", "a", "b"), &SpinNative::closest_pair);
 	ClassDB::bind_method(D_METHOD("set_arena", "radius", "fillet", "dish_radius"), &SpinNative::set_arena);
 	ClassDB::bind_method(D_METHOD("set_edge", "x", "r"), &SpinNative::set_edge);
@@ -35,7 +43,7 @@ void SpinNative::_bind_methods() {
 }
 
 String SpinNative::version() const {
-	return "spin_native 0.4";
+	return "spin_native 0.5";
 }
 
 void SpinNative::set_arena(double p_radius, double p_fillet, double p_dish_radius) {
