@@ -217,7 +217,7 @@ func _process(_delta: float) -> void:
         if (kind == "stick" and game.phase != game.Phase.BATTLE) or (kind == "aim" and game.phase != game.Phase.AIM) \
                 or (kind != "key" and _items.is_empty()):
             _lift(index)
-    var state := "%s%s%s%s" % [_items, _fingers, size, [game.charge, game.p2_charge] if game.charging or game.p2_charging else []]
+    var state := "%s%s%s" % [_items, _fingers, size]
     if state != _drawn:
         _drawn = state
         queue_redraw()
@@ -234,12 +234,9 @@ func _draw() -> void:
     for item in _items:
         var held := _held(item.key)
         if item.r > 0.0:
-            var power: float = game.p2_charge if item.key == KEY_ENTER else game.charge
             draw_circle(item.at, item.r, Color("081428e8"))
             draw_circle(item.at, item.r - 6.0, Color(item.tint, 0.45 if held else 0.2))
             draw_arc(item.at, item.r, 0.0, TAU, 48, Color(item.tint, 0.4), 5.0, true)
-            if held:
-                draw_arc(item.at, item.r, -PI / 2, -PI / 2 + TAU * power, 48, item.tint, 7.0, true)
         else:
             var box := StyleBoxFlat.new()
             box.bg_color = Color(item.tint.darkened(0.55), 0.95) if held else Color("0b1c33e0")

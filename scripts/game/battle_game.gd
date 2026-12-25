@@ -90,11 +90,13 @@ var skills := Skills.new()
 const Brawl := preload("res://scripts/game/brawl.gd")
 const BrawlFX := preload("res://scripts/game/brawl_fx.gd")
 const BrawlHUD := preload("res://scripts/game/brawl_hud.gd")
+const ChargeGauge := preload("res://scripts/game/charge_gauge.gd")
 const TouchControls := preload("res://scripts/game/touch_controls.gd")
 var brawling := false          # M9.0: the match uses the real-time rules
 var brawl: Brawl               # this battle's state, from launch to the next round
 var brawl_art: BrawlFX
 var brawl_hud: BrawlHUD
+var charge_gauge: ChargeGauge
 var touch: TouchControls   # with the menu; null in automated runs
 var skill_screen: Array[Control] = []
 var skill_art: Array[Node3D] = []
@@ -382,6 +384,10 @@ func _ready() -> void:
         top_layer.layer = 40
         top_layer.process_mode = Node.PROCESS_MODE_ALWAYS
         add_child(top_layer)
+        charge_gauge = ChargeGauge.new()
+        battle_ui.add_child(charge_gauge)
+        battle_ui.move_child(charge_gauge, 0)   # under the tournament board
+        charge_gauge.setup(self)
         touch = TouchControls.new()
         top_layer.add_child(touch)
         touch.setup(self)
@@ -662,12 +668,17 @@ func _build_world() -> void:
     _paint_top(cpu, Color(1.0, 0.3, 0.25))
 
     aim_arrow = MeshInstance3D.new()
-    var arrow_mesh := BoxMesh.new()
-    arrow_mesh.size = Vector3(1.0, 0.002, 0.006)
+    # A flat arrowhead by the top: the direction only; charge_gauge shows the power.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for corner in [Vector3(0.011, 0, 0), Vector3(-0.007, 0, 0.010), Vector3(-0.003, 0, 0), Vector3(0.011, 0, 0), Vector3(-0.003, 0, 0), Vector3(-0.007, 0, -0.010)]:
+        st.add_vertex(corner)
+    var arrow_mesh := st.commit()
     aim_arrow.mesh = arrow_mesh
     var arrow_mat := StandardMaterial3D.new()
     arrow_mat.albedo_color = Color(1.0, 0.9, 0.2)
     arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    arrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     aim_arrow.material_override = arrow_mat
     add_child(aim_arrow)
     p2_arrow = aim_arrow.duplicate()
@@ -1965,16 +1976,15 @@ func _update_arrow() -> void:
     aim_arrow.visible = phase == Phase.AIM
     p2_arrow.visible = local_duel and phase == Phase.AIM
     if aim_arrow.visible:
-        _point(aim_arrow, START_RADIUS, aim_deg, charge if _busy(player) else 0.5)
+        _point(aim_arrow, START_RADIUS, aim_deg)
     if p2_arrow.visible:
-        _point(p2_arrow, -START_RADIUS, cpu_aim_deg, p2_charge if _busy(cpu) else 0.5)
+        _point(p2_arrow, -START_RADIUS, cpu_aim_deg)
 
 
-func _point(arrow: MeshInstance3D, x: float, angle: float, power: float) -> void:
-    var length := 0.02 + 0.08 * power
+func _point(arrow: MeshInstance3D, x: float, angle: float) -> void:
     var dir := Vector3(cos(deg_to_rad(angle)), 0.0, -sin(deg_to_rad(angle)))
-    arrow.basis = Basis(Vector3.UP, deg_to_rad(angle)) * Basis.from_scale(Vector3(length, 1.0, 1.0))
-    arrow.position = Vector3(x, 0.004, 0.0) + dir * (length * 0.5 + 0.03)
+    arrow.basis = Basis(Vector3.UP, deg_to_rad(angle))
+    arrow.position = Vector3(x, 0.004, 0.0) + dir * 0.036
 
 
 # A direction as seen on screen: 0 is right, 90 up.
