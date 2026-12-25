@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "A5-05"
+description = "M1.5: A5-01 at 300 RPM, below the stable-spin threshold. The mirror images fall at the same step: a draw by both_fall."
+launch_rpm = 300.0
+top2_launch_rpm = -300.0
+top2_launch_tilt_deg = 4.0
+start_height_m = 0.001
+floor_enabled = false
+arena_enabled = true
+arena_radius_m = 0.15
+arena_fillet_m = 0.03
+physics_hz = 480
+gravity_enabled = true
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+launch_tilt_deg = 4.0
+launch_offset_m = Vector2(0.06, 0)
+launch_linear_velocity = Vector3(-0.5, 0, 0)
+top2_enabled = true
+top2_launch_linear_velocity = Vector3(0.5, 0, 0)
+top2_launch_offset_m = Vector2(-0.06, 0)
+top_contact = "analytic"
+top_top_friction = 0.42
+top_top_bounce = 0.0
+forbid_top_contact = false
+top_friction = 1.0
+top_bounce = 0.0
+floor_friction = 0.42
+floor_bounce = 0.0
+edge_friction = 0.4
+edge_bounce = 0.05
+stop_rpm = 0.0
+max_energy_rebound_ratio = -1.0
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001
+min_normal_alignment = 0.999
+max_system_energy_rise = -1.0
+max_symmetry_rpm_diff = 0.01
+max_symmetry_tilt_diff_deg = 0.01
+repeats = 3
+max_duration_s = 10.5
+regression_metrics = true
+battle_enabled = true
+battle_time_limit_s = 10.0
+expected_winner = 0
+expected_battle_reason = "both_fall"

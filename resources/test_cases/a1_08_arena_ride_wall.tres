@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "A1-08"
+description = "M1.1: launched 100 mm from the centre at 0.8 m/s tangentially (900 RPM, 4 deg), the top rides the fillet around the arena. Normal alignment, energy, penetration and repeat spread are checked."
+launch_rpm = 900.0
+launch_tilt_deg = 4.0
+start_height_m = 0.001
+launch_offset_m = Vector2(0.1, 0)
+launch_linear_velocity = Vector3(0, 0, 0.8)
+floor_enabled = false
+arena_enabled = true
+arena_radius_m = 0.15
+arena_fillet_m = 0.03
+arena_dish_radius_m = 0.0
+top_friction = 1.0
+top_bounce = 0.0
+floor_friction = 0.42
+floor_bounce = 0.0
+edge_friction = 0.4
+edge_bounce = 0.05
+repeats = 3
+max_duration_s = 5.0
+physics_hz = 480
+gravity_enabled = true
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+stop_rpm = 60.0
+max_energy_rebound_ratio = 0.0001
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001
+min_normal_alignment = 0.999
+regression_metrics = true

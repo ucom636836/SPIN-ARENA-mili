@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "B2-01"
+description = "RPM study: 300 RPM, otherwise as B0-01 (4 deg tilt, floor, 480 Hz). Theory: sleeping-top threshold 326 RPM (free tip) to 566 RPM (fixed tip). Energy-rise limit 2e-4 instead of 1e-4: the launch energy is small (0.034 J) and the 3.7 uJ rise (m*g*7.5 um) is the tip depth changing while tip and rim both rest on the floor, which the penetration correction does not remove."
+launch_rpm = 300.0
+launch_tilt_deg = 4.0
+launch_transverse_radps = 0.0
+start_height_m = 0.035
+physics_hz = 480
+gravity_enabled = true
+floor_enabled = true
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+top_friction = 0.42
+top_bounce = 0.0
+floor_friction = 0.45
+floor_bounce = 0.0
+repeats = 3
+max_duration_s = 30.0
+stop_rpm = 60.0
+max_energy_rebound_ratio = 0.0002
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+max_momentum_drift_ratio = -1.0
+max_energy_drift_ratio = -1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001

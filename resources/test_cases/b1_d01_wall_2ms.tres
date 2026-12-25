@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "B1-D01"
+description = "High-speed wall impact: 2.0 m/s toward the wall (bounce 0.05, friction 0.4), 480 Hz, continuous_cd true. Penetration is compared with one step of travel at the impact speed."
+launch_rpm = 900.0
+launch_tilt_deg = 4.0
+launch_transverse_radps = 0.0
+start_height_m = 0.001
+launch_linear_velocity = Vector3(2.0, 0, 0)
+wall_enabled = true
+wall_x_m = 0.08
+wall_friction = 0.4
+wall_bounce = 0.05
+physics_hz = 480
+gravity_enabled = true
+floor_enabled = true
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+top_friction = 1.0
+top_bounce = 0.0
+floor_friction = 0.42
+floor_bounce = 0.0
+repeats = 3
+max_duration_s = 2.0
+stop_rpm = 60.0
+max_energy_rebound_ratio = 0.0001
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+max_momentum_drift_ratio = -1.0
+max_energy_drift_ratio = -1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001
+max_restitution_excess = 0.05
+min_normal_alignment = 0.99
+continuous_cd = true

@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "A2-01"
+description = "M1.2: A2-00 plus a second top, its image under a half turn about the arena's centre (offset -60 mm, tilt -4 deg, same spin). The tops must never touch, the first must follow A2-00 exactly, and the second must follow the first."
+launch_rpm = 900.0
+launch_tilt_deg = 4.0
+launch_offset_m = Vector2(0.06, 0)
+top2_enabled = true
+top2_launch_rpm = 900.0
+top2_launch_tilt_deg = -4.0
+top2_launch_offset_m = Vector2(-0.06, 0)
+max_symmetry_rpm_diff = 0.01
+max_symmetry_tilt_diff_deg = 0.01
+independent_of_test_id = "A2-00"
+max_independence_diff = 0.0
+top_friction = 0.42
+floor_friction = 0.45
+repeats = 2
+max_duration_s = 10.0
+start_height_m = 0.035
+floor_enabled = false
+arena_enabled = true
+arena_radius_m = 0.15
+arena_fillet_m = 0.03
+physics_hz = 480
+gravity_enabled = true
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+top_bounce = 0.0
+floor_bounce = 0.0
+edge_friction = 0.4
+edge_bounce = 0.05
+stop_rpm = 60.0
+max_energy_rebound_ratio = 0.0001
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001
+min_normal_alignment = 0.999
+regression_metrics = true

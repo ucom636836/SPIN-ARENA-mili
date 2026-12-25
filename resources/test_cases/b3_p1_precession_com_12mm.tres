@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "B3-P1"
+description = "Precession check, parts mass model, centre of mass 12 mm: 1500 RPM on a frictionless floor, 4 deg tilt, 480 Hz. The mean precession rate (least-squares slope) must match PrecessionReference, the exact equations with the landing nutation, within 2.5%: both engines damp nutation numerically, more at higher spin (M1.0-6)."
+launch_rpm = 1500.0
+launch_tilt_deg = 4.0
+launch_transverse_radps = 0.0
+start_height_m = 0.035
+physics_hz = 480
+gravity_enabled = true
+floor_enabled = true
+com_height_m = 0.012
+gyroscopic_correction = true
+air_drag_coefficient = 1.5e-11
+top_friction = 0.0
+top_bounce = 0.0
+floor_friction = 0.0
+floor_bounce = 0.0
+repeats = 1
+max_duration_s = 12.0
+stop_rpm = 60.0
+max_energy_rebound_ratio = 0.0001
+max_penetration_m = 0.001
+max_repeat_rpm_diff = 1.0
+max_momentum_drift_ratio = -1.0
+max_energy_drift_ratio = -1.0
+initial_rpm_tolerance_ratio = 0.001
+max_tensor_mismatch = 0.001
+max_precession_error_ratio = 0.025
+precession_from_s = 2.0
+mass_model = "parts"

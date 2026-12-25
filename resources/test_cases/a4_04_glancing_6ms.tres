@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="PhysicsTestCase" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tests/physics_test_case.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+test_id = "A4-04"
+description = "M1.4: glancing impact at 6 m/s relative speed, paths 30 mm apart, both 3000 RPM, restitution 0, friction 0.42. Total momentum, angular momentum (around the impact) and energy are checked."
+launch_rpm = 3000.0
+top2_launch_rpm = 3000.0
+top2_launch_offset_m = Vector2(-0.05, 0.03)
+top_top_bounce = 0.0
+initial_rpm_tolerance_ratio = 0.001
+start_height_m = 0.1
+gravity_enabled = false
+floor_enabled = false
+physics_hz = 480
+gyroscopic_correction = true
+air_drag_coefficient = 0.0
+launch_tilt_deg = 0.0
+launch_offset_m = Vector2(0.05, 0)
+launch_linear_velocity = Vector3(-3.0, 0, 0)
+top2_enabled = true
+top2_launch_tilt_deg = 0.0
+top2_launch_linear_velocity = Vector3(3.0, 0, 0)
+top_contact = "analytic"
+top_top_friction = 0.42
+forbid_top_contact = false
+top_friction = 0.42
+stop_rpm = 0.0
+max_energy_rebound_ratio = -1.0
+max_penetration_m = -1.0
+max_repeat_rpm_diff = 1.0
+max_tensor_mismatch = 0.001
+min_normal_alignment = -1.0
+max_system_momentum_drift = 0.000001
+max_system_angular_drift = 0.00001
+max_system_energy_rise = 0.000001
+repeats = 2
+max_duration_s = 0.5
+regression_metrics = true
+max_top_penetration_m = 0.00001
