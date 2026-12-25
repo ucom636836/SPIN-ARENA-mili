@@ -10,16 +10,18 @@
 
 ## 重新匯出
 
-需要 Godot 4.8 stable，並將官方匯出範本中的 `web_nothreads_release.zip` 和 `web_nothreads_debug.zip` 放在 `templates/`。
+需要 Godot 4.8 stable，並將官方匯出範本中的 `web_dlink_nothreads_release.zip` 和 `web_dlink_nothreads_debug.zip` 放在 `templates/`。
 
     godot --headless --path . --import
     godot --headless --path . --export-release Web build/index.html
 
 - 遊戲文字有新增時：`python tools/subset_font.py <NotoSansTC[wght].ttf>`（需要 fonttools）
 - 音樂有修改時：`godot --headless --path . --script res://tools/bake_music.gd`
+- C++ 模組有修改時（Emscripten 6.0.12、godot-cpp 的 `godot-4.5-stable`），在 `native/` 執行：
+  `scons platform=web target=template_release threads=no godot_cpp=<godot-cpp 路徑> ccflags="-ffile-prefix-map=<godot-cpp 路徑>=godot-cpp"`（最後一項避免把本機路徑寫進檔案）
 
 ## 與 Windows 版的差異
 
-- 碰撞計算使用 GDScript 版，C++ 模組尚未編譯成 WebAssembly。
+- 碰撞計算的 C++ 模組編譯成 WebAssembly。浮點函式庫不同，同一種子的對戰過程可能與 Windows 版略有差異。
 - 內附 Noto Sans TC 字型子集（SIL OFL 1.1，見 `art/font/OFL.txt`）。
 - 音樂改用預先產生的檔案，並移除「離開遊戲」按鈕。

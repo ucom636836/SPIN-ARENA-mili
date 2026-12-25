@@ -1,0 +1,12 @@
+#!/usr/bin/env python
+# The contact solver (SpinNative) as WebAssembly: ../bin/spin_native.web.*.wasm
+#   scons platform=web target=template_release threads=no godot_cpp=<godot-cpp, tag godot-4.5-stable>
+# Use the Emscripten version of the Godot export templates (4.8: 6.0.12).
+env = SConscript(ARGUMENTS["godot_cpp"] + "/SConstruct")
+# No local paths in the published file (with the ccflags option for godot-cpp itself, see the README).
+env.Append(CCFLAGS=["-ffile-prefix-map={}=godot-cpp".format(ARGUMENTS["godot_cpp"])])
+env.Append(CPPPATH=["src/"])
+# Results must match the GDScript reference: no contraction of
+# a * b + c into one rounding, no fast-math.
+env.Append(CCFLAGS=["-ffp-contract=off", "-fno-fast-math"])
+Default(env.SharedLibrary("../bin/spin_native{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=Glob("src/*.cpp")))
