@@ -90,10 +90,12 @@ var skills := Skills.new()
 const Brawl := preload("res://scripts/game/brawl.gd")
 const BrawlFX := preload("res://scripts/game/brawl_fx.gd")
 const BrawlHUD := preload("res://scripts/game/brawl_hud.gd")
+const TouchControls := preload("res://scripts/game/touch_controls.gd")
 var brawling := false          # M9.0: the match uses the real-time rules
 var brawl: Brawl               # this battle's state, from launch to the next round
 var brawl_art: BrawlFX
 var brawl_hud: BrawlHUD
+var touch: TouchControls   # with the menu; null in automated runs
 var skill_screen: Array[Control] = []
 var skill_art: Array[Node3D] = []
 const Showcase := preload("res://scripts/game/showcase.gd")
@@ -380,6 +382,9 @@ func _ready() -> void:
         top_layer.layer = 40
         top_layer.process_mode = Node.PROCESS_MODE_ALWAYS
         add_child(top_layer)
+        touch = TouchControls.new()
+        top_layer.add_child(touch)
+        touch.setup(self)
         perf = PerfOverlay.new()
         perf.game = self
         top_layer.add_child(perf)
@@ -543,6 +548,7 @@ func _start_match(use_league: bool, level: int) -> void:
     if menu.cup:
         cup = Tournament.new()
         battle_ui.add_child(cup)
+        cup.touch_play = touching()
         cup.begin(seed_value)
     local_duel = menu.local_duel
     first_name = "P1" if local_duel else "你"
@@ -594,7 +600,7 @@ func _build_world() -> void:
     add_child(env_node)
 
     var light := DirectionalLight3D.new()
-    light.rotation_degrees = Vector3(-55.0, -30.0, 0.0)
+    light.rotation_degrees = Vector3(-55.0, 150.0, 0.0)
     light.shadow_enabled = true
     # The arena is 0.3 m across: shadows only need to reach about 1 m.
     light.directional_shadow_max_distance = 1.0
@@ -604,7 +610,7 @@ func _build_world() -> void:
 
     # Cool edge light separates the polished rims from the dark floor.
     var rim := DirectionalLight3D.new()
-    rim.rotation_degrees = Vector3(-26, 145, 0)
+    rim.rotation_degrees = Vector3(-26, -35, 0)
     rim.light_color = Color("a5dfff")
     rim.light_energy = 0.62
     add_child(rim)
@@ -612,7 +618,9 @@ func _build_world() -> void:
     camera.near = 0.005
     camera.fov = 50.0
     add_child(camera)
-    camera.position = Vector3(0.0, 0.30, 0.26)
+    # From the far side, so the player (+x) stands on the left, above their
+    # own panel, and the opponent on the right: screen right is -x, up is +z.
+    camera.position = Vector3(0.0, 0.30, -0.26)
     camera.look_at(Vector3(0.0, 0.0, 0.0))
     camera.current = true
     if fx:
@@ -620,7 +628,9 @@ func _build_world() -> void:
         add_child(venue)
         venue.setup(camera)
     if not _benchmark and (not autoplay or not shots_dir.is_empty()):
-        add_child(preload("res://scripts/game/stadium.gd").new())
+        var stadium := preload("res://scripts/game/stadium.gd").new()
+        stadium.rotation.y = PI   # it faces the camera
+        add_child(stadium)
 
     # Bodies PhysicsStateReset expects. The arena case turns the engine
     # floor, wall and edge off: the arena is the analytic profile.
@@ -797,7 +807,7 @@ func _add_gauges(ui: CanvasLayer, top: DiagnosticTop, title: String,
         view = TopView.new()
         ui.add_child(view)
         view.hide()
-    _gauges[top] = {"view": view, "panel": panel, "picker": picker, "title": name_label, "rpm": bars.rpm, "tilt": bars.tilt, "text": text,
+    _gauges[top] = {"view": view, "panel": panel, "picker": picker, "title": name_label, "rpm": bars.rpm, "tilt": bars.tilt, "text": text, "open": open,
         "right": right, "picking": null}
 
 
@@ -837,7 +847,7 @@ func _update_gauges() -> void:
             g.title.text += "\n" + " · ".join(Brawl.SKILLS[index].map(func(s): return s.name))
         elif not autoplay and phase != Phase.RESULT:
             var side := 0 if top == player else 1
-            var hotkey := "Z" if side == 0 else ("O" if local_duel else "自動")
+            var hotkey: String = "自動" if side == 1 and not local_duel else ("未預約" if touching() else ["Z", "O"][side])
             g.title.text += "\n" + skills.status(side, index, hotkey)
         w.panel.visible = picking
         g.picker.visible = picking
@@ -849,8 +859,10 @@ func _update_gauges() -> void:
         g.tilt.visible = not picking
         if picking:
             var bonus := "" if w.active or LAUNCH_RPM_BONUS[index] == 0.0 else " · 轉速 +%d%%" % roundi(LAUNCH_RPM_BONUS[index] * 100)
-            g.text.text = "%s · %.2f mm%s · [%s] 切換" % [
-                "自訂" if w.active else TRAITS[index], top.center_of_mass.y * 1000.0, bonus, "Q" if top == player else "E"]
+            g.open.text = "3D 組裝工坊" + ("" if touching() else "   [F]" if top == player else "   [G]")
+            g.text.text = "%s · %.2f mm%s%s" % [
+                "自訂" if w.active else TRAITS[index], top.center_of_mass.y * 1000.0, bonus,
+                "" if touching() else " · [Q] 切換" if top == player else " · [E] 切換"]
             for i in TOP_IDS.size():
                 g.picker.get_child(i).set_pressed_no_signal(not w.active and index == i)
             continue
@@ -1378,14 +1390,15 @@ func _clear_brawl() -> void:
         brawl_hud = null
 
 
-# Held keys steer; the camera looks along -z, so up on screen is -z. A lone
+# Held keys steer; the camera looks along +z, so up on screen is +z and right -x. A lone
 # player may use the arrows as well.
 func _brawl_input() -> void:
     for i in (2 if local_duel else 1):
         var keys: Array = Brawl.MOVE[i]
         var held := func(j: int) -> float:
             return 1.0 if Input.is_key_pressed(keys[j]) or (not local_duel and Input.is_key_pressed(Brawl.MOVE[1][j])) else 0.0
-        brawl.sides[i].wish = Vector3(held.call(1) - held.call(0), 0.0, held.call(3) - held.call(2)).limit_length(1.0)
+        var lean: Vector2 = touch.stick[i] if touch else Vector2.ZERO
+        brawl.sides[i].wish = Vector3(held.call(0) - held.call(1) - lean.x, 0.0, held.call(2) - held.call(3) - lean.y).limit_length(1.0)
 
 
 func _brawl_key(key: int) -> bool:
@@ -1649,18 +1662,18 @@ func _end_battle() -> void:
             brawl.sides[0].dealt, brawl.sides[1].dealt, player_type, cpu_type])
     else:
         d.append(first_name + "    發射 %.0f° %.2f m/s %.0f RPM → 結束時 %.0f RPM、傾斜 %.1f°" % [
-            aim_deg, player_speed, spin_rpm, player.current_rpm(), player.current_tilt_deg()])
+            _shown(aim_deg), player_speed, spin_rpm, player.current_rpm(), player.current_tilt_deg()])
         d.append(second_name + "  發射 %.0f° %.2f m/s %.0f RPM → 結束時 %.0f RPM、傾斜 %.1f°" % [
-            cpu_aim_deg, cpu_speed, cpu_rpm, cpu.current_rpm(), cpu.current_tilt_deg()])
+            _shown(cpu_aim_deg), cpu_speed, cpu_rpm, cpu.current_rpm(), cpu.current_tilt_deg()])
     if league:
-        d.append("%s %d 比 %d %s　本局 +%d　R %s" % [first_name, circuit.score.x, circuit.score.y, second_name,
-            circuit.awarded, ("生涯選單" if career else ("對戰表" if cup else "新比賽")) if circuit.complete() else "下一局"])
-    else:
+        d.append("%s %d 比 %d %s　本局 +%d%s" % [first_name, circuit.score.x, circuit.score.y, second_name,
+            circuit.awarded, "" if touching() else "　R " + ("生涯選單" if career else ("對戰表" if cup else "新比賽")) if circuit.complete() else "下一局"])
+    elif not touching():
         d.append("按 R 開始下一場")
     if career and circuit.complete() and not credited:
         credited = true
         d.append(menu.profile.reward(judge.winner == 1, circuit.score, career_log))
-    if tape.size() >= 4:
+    if tape.size() >= 4 and not touching():
         d.append("P 重播本局（重播中按 C 切換鏡頭）" + ("   H 最強碰撞" if peak_time >= 0 else ""))
         d.append("J 儲存本局精彩片段（取代舊片段，最多 8 秒）")
     result_detail.text = "\n".join(d)
@@ -1964,10 +1977,19 @@ func _point(arrow: MeshInstance3D, x: float, angle: float, power: float) -> void
     arrow.position = Vector3(x, 0.004, 0.0) + dir * (length * 0.5 + 0.03)
 
 
+# A direction as seen on screen: 0 is right, 90 up.
+func _shown(angle: float) -> float:
+    return fposmod(angle + 180.0, 360.0)
+
+
 func _duel_status(i: int, angle: float, rpm: float, power: float, held: bool) -> String:
-    var hint := "A/D W/S 空白" if i == 0 else "←/→ ↑/↓ Enter"
+    var hint := "拖曳瞄準" if touching() else ("A/D W/S 空白" if i == 0 else "←/→ ↑/↓ Enter")
     var status := "已就緒" if locked[i] else ("蓄力中" if held else hint)
-    return "P%d  %.0f°  %.0f RPM  %.2f m/s  %s" % [i + 1, angle, rpm, lerpf(SPEED_MIN, SPEED_MAX, power), status]
+    return "P%d  %.0f°  %.0f RPM  %.2f m/s  %s" % [i + 1, _shown(angle), rpm, lerpf(SPEED_MIN, SPEED_MAX, power), status]
+
+
+func touching() -> bool:
+    return touch != null and touch.on
 
 
 func _update_hud() -> void:
@@ -1975,17 +1997,22 @@ func _update_hud() -> void:
     var lines: PackedStringArray = []
     var sound_status := ""
     if audio:
-        sound_status = "    M 聲音 " + ("關" if audio.muted else "開")
+        sound_status = ("    聲音 " if touching() else "    M 聲音 ") + ("關" if audio.muted else "開")
     if menu:
-        sound_status += ("    同機雙人" if local_duel else "    CPU " + ArenaMenu.LEVELS[difficulty] + _tactic_label()) + "    Esc 選單"
+        sound_status += ("    同機雙人" if local_duel else "    CPU " + ArenaMenu.LEVELS[difficulty] + _tactic_label()) + ("" if touching() else "    Esc 選單")
     lines.append("SPIN ARENA    種子 %d" % seed_value + sound_status)
     if venue:
-        lines.append("%s場   摩擦 ×%.1f    C %s鏡頭" % [Venue.NAMES[field], Venue.GRIP[field], "跟隨" if venue.tracking else "固定"])
+        lines.append("%s場   摩擦 ×%.1f    %s%s鏡頭" % [Venue.NAMES[field], Venue.GRIP[field], "" if touching() else "C ", "跟隨" if venue.tracking else "固定"])
     if league:
         lines.append("搶 4 分　第 %d 局　%s %d 比 %d %s　%s" % [
-            circuit.round_no, first_name, circuit.score.x, circuit.score.y, second_name, Tournament.STAGES[mini(2, cup.stage)] if cup else ("生涯 Lv.%d" % menu.profile.level() if career else "N 新比賽")])
+            circuit.round_no, first_name, circuit.score.x, circuit.score.y, second_name, Tournament.STAGES[mini(2, cup.stage)] if cup else ("生涯 Lv.%d" % menu.profile.level() if career else ("" if touching() else "N 新比賽"))])
     if brawling:
         lines.append("即時格鬥　裝甲歸零或停轉即敗，限時 60 秒")
+        if touching():
+            lines.append("往想發射的方向拖曳瞄準，按住蓄力鈕，放開%s　%d%%" % ["就緒" if local_duel else "發射", roundi(80 + 20 * charge)])
+            lines.append("開戰後　%s拖曳移動，點按鈕衝刺、放技能、用道具" % ("各自在左右半邊" if local_duel else "左側"))
+            hud.text = "\n".join(lines)
+            return
         lines.append("P1 空白鍵、P2 Enter 蓄力，放開就緒。力道越大，開場轉速越高" if local_duel
             else "按住空白鍵蓄力，放開發射。力道越大，開場轉速越高　%d%%" % roundi(80 + 20 * charge))
         lines.append("P1 WASD・空白衝刺・123・R・Q/E　P2 方向鍵・Enter 衝刺・JKL・I・U/O" if local_duel
@@ -1999,8 +2026,8 @@ func _update_hud() -> void:
                 lines.append(_duel_status(1, cpu_aim_deg, cpu_rpm, p2_charge, p2_charging))
                 hud.text = "\n".join(lines)
                 return
-            lines.append("方向 %.0f°（←/→）  轉速 %.0f RPM（↑/↓）" % [aim_deg, spin_rpm])
-            lines.append("按住空白鍵蓄力，放開發射    力道 %.2f m/s" % lerpf(SPEED_MIN, SPEED_MAX, charge))
+            lines.append(("方向 %.0f°（拖曳）  轉速 %.0f RPM" if touching() else "方向 %.0f°（←/→）  轉速 %.0f RPM（↑/↓）") % [_shown(aim_deg), spin_rpm])
+            lines.append(("按住蓄力鈕" if touching() else "按住空白鍵蓄力") + "，放開發射    力道 %.2f m/s" % lerpf(SPEED_MIN, SPEED_MAX, charge))
         _:
             var t: float = 0.0
             if launch_frame >= 0 and not pending_launch:
@@ -2009,7 +2036,7 @@ func _update_hud() -> void:
                 t = judge.end_time   # the tops keep moving; the battle does not
             lines.append("時間 %.1f / %.0f 秒    碰撞 %d 次" % [minf(t, 30.0), test.battle_time_limit_s, hits])
             if league and phase == Phase.BATTLE:
-                lines.append(("" if cup or career else "R 重打本局　") + "加速軌　%s %s　%s %s" % [first_name,
+                lines.append(("" if cup or career or touching() else "R 重打本局　") + "加速軌　%s %s　%s %s" % [first_name,
                     "衝刺中" if t <= circuit.boosted[0] else "—", second_name,
                     "衝刺中" if t <= circuit.boosted[1] else "—"])
             if burst.enabled:

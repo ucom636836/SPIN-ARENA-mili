@@ -1,6 +1,6 @@
 # 小米粒陀螺（SPIN ARENA 網頁版）
 
-由 [SPIN-ARENA](https://github.com/ucom636836/SPIN-ARENA) M9.0 改成的瀏覽器測試版。目前只能用鍵盤操作，尚無觸控。
+由 [SPIN-ARENA](https://github.com/ucom636836/SPIN-ARENA) M9.0 改成的瀏覽器測試版。可用鍵盤或觸控操作：碰一下螢幕就會顯示搖桿與按鈕，按實體鍵盤則收起。
 
 ## 在本機執行
 

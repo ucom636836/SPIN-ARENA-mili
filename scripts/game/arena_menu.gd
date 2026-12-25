@@ -15,6 +15,7 @@ const RULES := [
     "封閉式場地，單局定勝負。沒有加速軌和落袋區。\n讓對手先停轉或倒地。使用自訂零件時，也能以爆裂取勝。",
     "全程操控陀螺：WASD 移動、空白鍵衝刺、1 2 3 技能、R 終極技、Q E 道具。\n先讓對手裝甲歸零或停轉的一方獲勝。60 秒到時，裝甲比例高者勝。"
 ]
+const TOUCH_BRAWL := "全程操控陀螺：左側拖曳移動，右側點按鈕衝刺、放技能、用道具。\n先讓對手裝甲歸零或停轉的一方獲勝。60 秒到時，裝甲比例高者勝。"
 const TIPS := ["瞄準誤差較大，轉速較低", "沿用原本的電腦發射設定", "瞄準較集中，轉速較高"]
 const BRAWL_TIPS := ["反應慢，傷害較低", "會閃避並靈活使用技能", "反應快，常用技能與閃避，傷害較高"]
 var cup := false
@@ -265,6 +266,7 @@ func _ready() -> void:
             "M           聲音開關    C 切換鏡頭    Esc    暫停並開啟選單",
             "畫面、音量、鏡頭與特效在「設定」調整並保存。F3 顯示效能。",
             "搶四分賽、經典單局    Z（P1）或 O（P2）預約技能，每局一次。",
+            "觸控    碰一下螢幕就會顯示按鈕。拖曳瞄準與移動，按住蓄力鈕、放開發射。",
             "即時格鬥 P1    WASD 移動，空白鍵衝刺，1 2 3 技能，R 終極技，Q E 道具",
             "即時格鬥 P2    方向鍵移動，Enter 衝刺，J K L 技能，I 終極技，U O 道具"]:
         _label(guide, line, 17)
@@ -311,7 +313,8 @@ func open(league: bool, difficulty: int, continuing: bool, duel := false, index 
 func _mode(i: int) -> void:
     mode = i
     _level(level)   # the tip depends on the rules
-    rules.text = "單人淘汰賽，每輪搶 4 分。連勝三輪奪冠。\n其他場次由電腦模擬，對戰表按 R 繼續。" if cup else RULES[i]
+    var touch := DisplayServer.is_touchscreen_available()
+    rules.text = "單人淘汰賽，每輪搶 4 分。連勝三輪奪冠。\n其他場次由電腦模擬，對戰表" + ("點「進入比賽」繼續。" if touch else "按 R 繼續。") if cup else (TOUCH_BRAWL if touch and i == 2 else RULES[i])
     if career:
         rules.text = profile.summary() + "\n" + profile.route() + "\n" + profile.challenge_text() + "\n" + (profile.warning if profile.warning else "勝利晉級，敗北重挑。每場結算自動存檔。")
     for j in modes.size():

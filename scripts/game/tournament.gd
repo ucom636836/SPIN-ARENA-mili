@@ -41,6 +41,8 @@ func _ready() -> void:
         label.grow_horizontal = Control.GROW_DIRECTION_BOTH
     hide()
 
+var touch_play := false   # the board shows no key hints
+
 func begin(seed_value: int) -> void:
     rng.seed = seed_value
     for i in range(7, 1, -1):
@@ -56,10 +58,10 @@ func present() -> void:
         banner.text = "SPIN CUP    /    " + STAGES[stage]
         for i in range(0, entrants.size(), 2):
             lines.append("%s    %s   vs   %s" % [STAGES[stage], NAMES[entrants[i]], NAMES[entrants[i+1]]])
-        hint.text = "R 進入搶四分賽    ·    Esc 選單\n其他場次依電腦實力隨機模擬"
+        hint.text = ("" if touch_play else "R 進入搶四分賽    ·    Esc 選單\n") + "其他場次依電腦實力隨機模擬"
     else:
         banner.text = "冠軍    " + NAMES[champion]
-        hint.text = "R 返回主選單    ·    電腦間場次為模擬結果"
+        hint.text = ("" if touch_play else "R 返回主選單    ·    ") + "電腦間場次為模擬結果"
     board.text = "\n".join(lines)
     for label in [board, hint]:   # one width for both, so they share the left edge
         label.custom_minimum_size.x = 0

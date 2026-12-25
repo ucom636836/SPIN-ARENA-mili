@@ -13,6 +13,7 @@ const TEAM := [Color("42edff"), Color("ff765a")]
 const INK := Color("e8f4ff")
 const DARK := Color("081428e8")
 const SEGMENTS := 10
+const CODES := [[KEY_1, KEY_2, KEY_3, KEY_R, KEY_SPACE, KEY_Q, KEY_E], [KEY_J, KEY_K, KEY_L, KEY_I, KEY_ENTER, KEY_U, KEY_O]]
 const KEYS := [["1", "2", "3", "R", "空白", "Q", "E"], ["J", "K", "L", "I", "Enter", "U", "O"]]
 
 var game
@@ -21,6 +22,7 @@ var pictures: Array[Texture2D] = []
 var names := ["", ""]
 var ghost := [1.0, 1.0]       # the bar's slower, pale trail
 var font: Font
+var hits: Array[Dictionary] = []   # {at, r, key} of each button, for touch
 var _points := PackedVector2Array()
 var _colors := PackedColorArray()
 var _indices := PackedInt32Array()
@@ -64,17 +66,21 @@ func _write(at: Vector2, text: String, px: int, tint: Color, align: int, width: 
 func _draw() -> void:
     if brawl == null:
         return
+    hits.clear()
     var k := scale_now()
     _side(0, k)
     _side(1, k)
     _clock(k)
     if game.phase == game.Phase.BATTLE:
+        var touch: bool = game.touching()
         if game.local_duel:
-            _buttons(0, Vector2(26, size.y - 22 * k), k * 0.86, false)
-            _buttons(1, Vector2(size.x - 26, size.y - 22 * k), k * 0.86, true)
+            var near := k * (1.0 if touch else 0.86)
+            _buttons(0, Vector2(26, size.y - 22 * k), near, false)
+            _buttons(1, Vector2(size.x - 26, size.y - 22 * k), near, true)
         elif not game.autoplay:
-            _buttons(0, Vector2(size.x - 26, size.y - 22 * k), k, true)
-            _text(Vector2(24 * k, size.y - 24 * k), "WASD 移動　Esc 選單", 15 * k, Color(INK, 0.7))
+            _buttons(0, Vector2(size.x - 26, size.y - 22 * k), k * (1.25 if touch else 1.0), true)
+            if not touch:
+                _text(Vector2(24 * k, size.y - 24 * k), "WASD 移動　Esc 選單", 15 * k, Color(INK, 0.7))
     _numbers(k)
     if not _indices.is_empty():
         RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors)
@@ -209,21 +215,22 @@ func _buttons(i: int, corner: Vector2, k: float, right: bool) -> void:
     var list := []
     for slot in 3:
         var skill: Dictionary = brawl.SKILLS[s.role][slot]
-        list.append([skill.name, KEYS[i][slot], s.cooldown[slot], skill.cd, game.Skills.COLORS[s.role], skill.kind])
-    list.append(["衝刺", KEYS[i][4], s.dash_cd, brawl.DASH_CD, "49c8ff", "dash"])
+        list.append([skill.name, slot, s.cooldown[slot], skill.cd, game.Skills.COLORS[s.role], skill.kind])
+    list.append(["衝刺", 4, s.dash_cd, brawl.DASH_CD, "49c8ff", "dash"])
     var gap := 78.0 * k
     var start := corner.x - gap * 3.5 if right else corner.x + gap * 0.5
     for j in 4:
-        _button(Vector2(start + gap * j, corner.y - 42 * k), 29 * k, list[j], k)
+        _button(i, Vector2(start + gap * j, corner.y - 42 * k), 29 * k, list[j], k)
     var ult: Dictionary = brawl.SKILLS[s.role][3]
     var up := corner.y - 142 * k
-    _button(Vector2(start + gap * 3, up), 35 * k, [ult.name, KEYS[i][3], 100.0 - s.energy, 100.0, game.Skills.COLORS[s.role], "ultimate"], k)
+    _button(i, Vector2(start + gap * 3, up), 35 * k, [ult.name, 3, 100.0 - s.energy, 100.0, game.Skills.COLORS[s.role], "ultimate"], k)
     for j in 2:
-        _button(Vector2(start + gap * (j + 1), up + 8 * k), 22 * k, [["修復", "補轉"][j] + " ×%d" % s.items[j], KEYS[i][5 + j],
+        _button(i, Vector2(start + gap * (j + 1), up + 8 * k), 22 * k, [["修復", "補轉"][j] + " ×%d" % s.items[j], 5 + j,
             0.0 if s.items[j] > 0 else 1.0, 1.0, ["67f58c", "ffd34d"][j], ["mend", "spin"][j]], k)
 
 
-func _button(c: Vector2, r: float, item: Array, k: float) -> void:
+func _button(i: int, c: Vector2, r: float, item: Array, k: float) -> void:
+    hits.append({"at": c, "r": r, "key": CODES[i][item[1]]})
     var tint := Color(item[4])
     var wait: float = item[2]
     var is_ready := wait <= 0.0001
@@ -238,10 +245,13 @@ func _button(c: Vector2, r: float, item: Array, k: float) -> void:
     elif not is_ready and item[5] == "ultimate":
         _text(c + Vector2(-r, 7 * k), "%d%%" % floori(maxf(0.0, 100.0 - wait)), 18 * k, INK, HORIZONTAL_ALIGNMENT_CENTER, r * 2)
     _text(c + Vector2(-46 * k, r + 15 * k), item[0], 13 * k, INK if is_ready else Color(INK, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 92 * k)
-    var wide := font.get_string_size(item[1], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, roundi(12 * k))).x + 9 * k
+    if game.touching():
+        return
+    var cap_text: String = KEYS[i][item[1]]
+    var wide := font.get_string_size(cap_text, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, roundi(12 * k))).x + 9 * k
     var cap := Rect2(c + Vector2(r * 0.72 - wide * 0.5, -r - 5 * k), Vector2(wide, 17 * k))
     _box(cap, Color("e9f2fb"))
-    _text(cap.position + Vector2(0, 13 * k), item[1], 12 * k, Color("0a1730"), HORIZONTAL_ALIGNMENT_CENTER, wide, 0)
+    _text(cap.position + Vector2(0, 13 * k), cap_text, 12 * k, Color("0a1730"), HORIZONTAL_ALIGNMENT_CENTER, wide, 0)
 
 
 func _icon(c: Vector2, r: float, kind: String, tint: Color) -> void:

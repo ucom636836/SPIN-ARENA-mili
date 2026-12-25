@@ -81,12 +81,13 @@ func run() -> void:
 
     # Steering: each key moves the top its way on screen.
     # The rival waits at the far edge, out of the way.
-    foe.wish = Vector3(-0.7, 0, -0.7)
+    foe.wish = Vector3(-0.7, 0, 0.7)
     await frames(40)
-    for entry in [[KEY_S, Vector3.BACK], [KEY_D, Vector3.RIGHT], [KEY_A, Vector3.LEFT], [KEY_W, Vector3.FORWARD], [KEY_RIGHT, Vector3.RIGHT]]:
+    for entry in [[KEY_S, Vector2.DOWN], [KEY_D, Vector2.RIGHT], [KEY_A, Vector2.LEFT], [KEY_W, Vector2.UP], [KEY_RIGHT, Vector2.RIGHT]]:
         hold(entry[0], true)
         await frames(10)
-        check(game.player.linear_velocity.dot(entry[1]) > 0.25, "steer %s" % entry[1])
+        var v: Vector3 = game.camera.global_basis.inverse() * game.player.linear_velocity   # y up, x right on screen
+        check(Vector2(v.x, -v.y / sin(atan2(0.30, 0.26))).dot(entry[1]) > 0.25, "steer %s" % entry[1])
         hold(entry[0], false)
     await frames(20)
     check(b.flat(game.player.linear_velocity).length() < 0.15, "stops without keys")
@@ -189,7 +190,7 @@ func run() -> void:
     check(game.local_duel and game.brawling, "duel brawl")
     hold(KEY_UP, true)
     await frames(12)
-    check(game.cpu.linear_velocity.z < -0.1 and absf(game.brawl.sides[0].wish.z) < 0.01, "P2 steers only P2")
+    check(game.cpu.linear_velocity.z > 0.1 and absf(game.brawl.sides[0].wish.z) < 0.01, "P2 steers only P2")
     hold(KEY_UP, false)
     tap(KEY_ENTER)
     tap(KEY_J)

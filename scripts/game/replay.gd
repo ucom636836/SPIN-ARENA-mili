@@ -175,19 +175,20 @@ func render_frame() -> void:
     var b := ghosts[1].position
     var focus := Vector3.ZERO
     match angle:
-        0: lens.position = Vector3(0, 0.30, 0.26)
-        1: lens.position = Vector3(0, 0.40, 0.001)
-        2: lens.position = Vector3(0.39, 0.15, 0)
+        0: lens.position = Vector3(0, 0.30, -0.26)
+        1: lens.position = Vector3(0, 0.40, -0.001)
+        2: lens.position = Vector3(-0.39, 0.15, 0)
         3:
             focus = (a + b) * 0.5
-            lens.position = focus + Vector3(0, 0.8, 0.6) * (0.14 + a.distance_to(b) * 1.3)
+            lens.position = focus + Vector3(0, 0.8, -0.6) * (0.14 + a.distance_to(b) * 1.3)
     lens.look_at(focus)
     bar.value = cursor
     var state := "暫停" if stopped else ("強碰撞 ×0.25" if speed() < 1 else "×1")
     var hint := "H 最強碰撞    " if peak >= 0 else ""
     var title := "已儲存的精彩回放（簡化模型）" if archived else "重播"
-    caption.text = "%s  %s   %.2f / %.2f 秒   %s\n空白鍵 暫停／繼續    ← → 跳轉    C 鏡頭    %sP／Esc 返回" % [
-        title, state, cursor, duration(), ANGLES[angle], hint]
+    caption.text = "%s  %s   %.2f / %.2f 秒   %s" % [title, state, cursor, duration(), ANGLES[angle]]
+    if not game.touching():
+        caption.text += "\n空白鍵 暫停／繼續    ← → 跳轉    C 鏡頭    %sP／Esc 返回" % hint
 
 func _process(delta: float) -> void:
     if stopped:
